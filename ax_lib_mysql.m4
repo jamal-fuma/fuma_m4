@@ -1,5 +1,5 @@
 # ===========================================================================
-#       http://www.gnu.org/software/autoconf-archive/ax_lib_mysql.html
+#       https://www.gnu.org/software/autoconf-archive/ax_lib_mysql.html
 # ===========================================================================
 #
 # SYNOPSIS
@@ -34,6 +34,18 @@
 #
 #     HAVE_MYSQL
 #
+# BUGS
+#
+#   (1) A failed MINIMUM-VERSION comparison only prints no. It does not
+#   reset found_mysql or prevent HAVE_MYSQL from being defined, so an
+#   installed client older than requested is still accepted. [Rating: major]
+#
+#   (2) Private shell variables such as mysql_version_check and
+#   mysql_version_major lack an ax_ prefix. They share configure's shell
+#   namespace with callers and other macros, so they may collide with
+#   variables of the same name. These variables should use macro-specific
+#   ax_ names. [Rating: minor]
+#
 # LICENSE
 #
 #   Copyright (c) 2008 Mateusz Loskot <mateusz@loskot.net>
@@ -43,10 +55,13 @@
 #   and this notice are preserved. This file is offered as-is, without any
 #   warranty.
 
-#serial 12
+#serial 16
 
 AC_DEFUN([AX_LIB_MYSQL],
 [
+  m4_warn([override],
+    [$0: MySQL client versions older than the requested minimum are still
+     accepted.])
     AC_ARG_WITH([mysql],
         AS_HELP_STRING([--with-mysql=@<:@ARG@:>@],
             [use MySQL client library @<:@default=yes@:>@, optionally specify path to mysql_config]
@@ -73,23 +88,28 @@ AC_DEFUN([AX_LIB_MYSQL],
     dnl Check MySQL libraries
     dnl
 
-    if test "$want_mysql" = "yes"; then
+    AS_IF([test "$want_mysql" = "yes"],[
 
-        if test -z "$MYSQL_CONFIG" ; then
-            AC_PATH_PROGS([MYSQL_CONFIG], [mysql_config mysql_config5], [no])
-        fi
+        found_mysql=no
+        AS_IF([test -z "$MYSQL_CONFIG"],[
+            PKG_CHECK_MODULES([MYSQL],[mysqlclient],[
+                MYSQL_LDFLAGS=$MYSQL_LIBS
+                MYSQL_VERSION=`$PKG_CONFIG --modversion mysqlclient`
+                found_mysql=yes
+            ],[
+                AC_PATH_PROGS([MYSQL_CONFIG], [mysql_config mysql_config5], [no])
+            ])
+        ])
 
-        if test "$MYSQL_CONFIG" != "no"; then
+        if test "$found_mysql" = no && test "$MYSQL_CONFIG" != "no"; then
             MYSQL_CFLAGS="`$MYSQL_CONFIG --cflags`"
             MYSQL_LDFLAGS="`$MYSQL_CONFIG --libs`"
 
             MYSQL_VERSION=`$MYSQL_CONFIG --version`
 
             found_mysql="yes"
-        else
-            found_mysql="no"
         fi
-    fi
+    ])
 
     dnl
     dnl Check if required version of MySQL is available
